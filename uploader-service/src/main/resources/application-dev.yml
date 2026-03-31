@@ -1,0 +1,48 @@
+spring:
+  r2dbc:
+    url: r2dbc:postgresql://127.0.0.1:5433/uploader_db
+    username: uploader_app
+    password: changeme
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+
+  flyway:
+    url: jdbc:postgresql://127.0.0.1:5433/uploader_db
+    user: uploader_app
+    password: changeme
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+storage:
+  local:
+    base-path: C:/var/uploader-downloader/uploads
+    max-file-size: 5368709120
+
+pacs:
+  wado-rs:
+    base-url: http://localhost:8032/dcm4chee-arc/aets/DCM4CHEE/rs
+  dimse:
+    host: localhost
+    port: 11112
+    called-ae-title: DCM4CHEE
+  s3:
+    endpoint: http://localhost:9000
+    region: us-east-1
+    access-key: minioadmin
+    secret-key: minioadmin
+    bucket: uploader-pacs
+    path-style-access: true
+
+antivirus:
+  enabled: false
+
+application:
+  security:
+    auth:
+      enabled: false
+
+logging:
+  level:
+    com.medical.uploader: DEBUG

@@ -1,0 +1,55 @@
+server:
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  cloud:
+    gateway:
+      default-filters:
+        - AddResponseHeader=Strict-Transport-Security, max-age=31536000; includeSubDomains
+
+application:
+  security:
+    auth:
+      enabled: ${AUTH_ENABLED:true}
+    jwt:
+      issuer-uri: ${JWT_ISSUER_URI}
+    identity:
+      tenant-claim: ${AUTH_TENANT_CLAIM:tenant_id}
+      user-claims: ${AUTH_USER_CLAIMS:preferred_username,email,client_id,azp,sub}
+
+gateway:
+  rate-limit:
+    requests-per-second: ${RATE_LIMIT_RPS:50}
+    burst-capacity: ${RATE_LIMIT_BURST:100}
+
+uploader-service:
+  url: ${UPLOADER_SERVICE_URL}
+
+downloader-service:
+  url: ${DOWNLOADER_SERVICE_URL}
+
+management:
+  endpoints:
+    web:
+      base-path: ${GATEWAY_BASE_PATH:}/actuator
+      exposure:
+        include: health, info, metrics, gateway, prometheus
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+    propagation:
+      type: b3
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+    gateway:
+      enabled: true
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    com.medical.gateway: INFO

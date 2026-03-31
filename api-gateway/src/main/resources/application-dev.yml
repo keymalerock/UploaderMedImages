@@ -1,0 +1,4 @@
+application:
+  security:
+    auth:
+      enabled: false

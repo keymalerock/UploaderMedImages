@@ -1,0 +1,95 @@
+server:
+  port: 8080
+  shutdown: graceful
+  netty:
+    max-initial-line-length: 65536
+    h2c-max-content-length: 0
+
+spring:
+  application:
+    name: api-gateway
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
+        - AddResponseHeader=X-Content-Type-Options, nosniff
+        - AddResponseHeader=X-Frame-Options, DENY
+        - AddResponseHeader=X-XSS-Protection, 0
+        - AddResponseHeader=Referrer-Policy, strict-origin-when-cross-origin
+        - AddResponseHeader=Cache-Control, no-store
+        - AddResponseHeader=Pragma, no-cache
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
+            allowedMethods: GET, POST, PUT, DELETE, OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+      httpclient:
+        response-timeout: 60s
+        connect-timeout: 10000
+        pool:
+          type: fixed
+          max-connections: ${GATEWAY_POOL_MAX_CONNECTIONS:500}
+          acquire-timeout: 45000
+          max-idle-time: 30s
+          max-life-time: 300s
+          evict-in-background: 120s
+
+  codec:
+    max-in-memory-size: ${GATEWAY_MAX_IN_MEMORY_SIZE:16MB}
+
+application:
+  security:
+    auth:
+      enabled: ${AUTH_ENABLED:true}
+    jwt:
+      issuer-uri: ${JWT_ISSUER_URI:https://auth.example.com/realms/uploader-downloader}
+    identity:
+      tenant-claim: ${AUTH_TENANT_CLAIM:tenant_id}
+      user-claims: ${AUTH_USER_CLAIMS:preferred_username,email,client_id,azp,sub}
+      tenant-header: ${AUTH_TENANT_HEADER:Tenant-Id}
+      user-header: ${AUTH_USER_HEADER:X-User-ID}
+
+gateway:
+  base-path: ${GATEWAY_BASE_PATH:}
+  rate-limit:
+    requests-per-second: ${RATE_LIMIT_RPS:50}
+    burst-capacity: ${RATE_LIMIT_BURST:100}
+
+# Service target URLs
+uploader-service:
+  url: ${UPLOADER_SERVICE_URL:http://localhost:8081}
+
+downloader-service:
+  url: ${DOWNLOADER_SERVICE_URL:http://localhost:8082}
+
+# Actuator
+management:
+  endpoints:
+    web:
+      base-path: ${GATEWAY_BASE_PATH:}/actuator
+      exposure:
+        include: health, info, metrics, gateway, prometheus
+  endpoint:
+    health:
+      show-details: ${HEALTH_SHOW_DETAILS:when_authorized}
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState
+        liveness:
+          include: livenessState
+    gateway:
+      enabled: true
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    com.medical.gateway: INFO

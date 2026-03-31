@@ -1,0 +1,197 @@
+services:
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: uploader-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-uploader_db}
+      POSTGRES_USER: ${DB_USERNAME:-uploader_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-changeme}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uploader_app -d uploader_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── MinIO (S3-compatible object storage for PACS) only need it on local ─────────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: uploader-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── MinIO bucket initialization (runs once) only need it on local ──────────────────────────
+  minio-init:
+    image: minio/mc:latest
+    container_name: uploader-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 $${MINIO_ROOT_USER:-minioadmin} $${MINIO_ROOT_PASSWORD:-minioadmin};
+      mc mb local/${PACS_S3_BUCKET:-uploader-pacs} --ignore-existing;
+      mc anonymous set none local/${PACS_S3_BUCKET:-uploader-pacs};
+      echo 'Bucket created successfully';
+      "
+
+  clamav:
+    image: clamav/clamav:latest
+    container_name: uploader-clamav
+    ports:
+      - "3310:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  uploader-service:
+    build: ./uploader-service
+    container_name: uploader-service
+    profiles: [prod]
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2.0'
+        reservations:
+          memory: 512M
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-uploader_db}
+      DB_USERNAME: ${DB_USERNAME:-uploader_app}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme}
+      STORAGE_BASE_PATH: /var/uploader-downloader/uploads
+      PACS_S3_ENDPOINT: http://minio:9000
+      PACS_S3_REGION: us-east-1
+      PACS_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      PACS_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      PACS_S3_BUCKET: ${PACS_S3_BUCKET:-uploader-pacs}
+      PACS_S3_PATH_STYLE: "true"
+      AV_ENABLED: "false"
+      CLAMAV_HOST: clamav
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      JWT_ISSUER_URI: ${JWT_ISSUER_URI:?JWT_ISSUER_URI must be set}
+      AUTH_TENANT_CLAIM: ${AUTH_TENANT_CLAIM:-tenant_id}
+      AUTH_USER_CLAIMS: ${AUTH_USER_CLAIMS:-preferred_username,email,client_id,azp,sub}
+    expose:
+      - "8081"
+    volumes:
+      - uploader_files:/var/uploader-downloader/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  downloader-service:
+    build: ./downloader-service
+    container_name: downloader-service
+    profiles: [prod]
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2.0'
+        reservations:
+          memory: 512M
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-uploader_db}
+      DB_USERNAME: ${DB_USERNAME:-uploader_app}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme}
+      PACS_S3_ENDPOINT: http://minio:9000
+      PACS_S3_REGION: us-east-1
+      PACS_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      PACS_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      PACS_S3_BUCKET: ${PACS_S3_BUCKET:-uploader-pacs}
+      PACS_S3_PATH_STYLE: "true"
+      PACS_STORAGE_TYPE: ${PACS_STORAGE_TYPE:-s3}
+      PACS_DICOMWEB_BASE_URL: http://localhost:8032/dcm4chee-arc/aets/DCM4CHEE/rs
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      JWT_ISSUER_URI: ${JWT_ISSUER_URI:?JWT_ISSUER_URI must be set}
+      AUTH_TENANT_CLAIM: ${AUTH_TENANT_CLAIM:-tenant_id}
+      AUTH_USER_CLAIMS: ${AUTH_USER_CLAIMS:-preferred_username,email,client_id,azp,sub}
+    expose:
+      - "8082"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    profiles: [prod]
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '1.0'
+        reservations:
+          memory: 256M
+    depends_on:
+      uploader-service:
+        condition: service_healthy
+      downloader-service:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      GATEWAY_BASE_PATH: ${GATEWAY_BASE_PATH:-/uploader-downloader}
+      UPLOADER_SERVICE_URL: http://uploader-service:8081
+      DOWNLOADER_SERVICE_URL: http://downloader-service:8082
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      JWT_ISSUER_URI: ${JWT_ISSUER_URI:?JWT_ISSUER_URI must be set}
+      AUTH_TENANT_CLAIM: ${AUTH_TENANT_CLAIM:-tenant_id}
+      AUTH_USER_CLAIMS: ${AUTH_USER_CLAIMS:-preferred_username,email,client_id,azp,sub}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080${GATEWAY_BASE_PATH:-/uploader-downloader}/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+volumes:
+  postgres_data:
+  minio_data:
+  clamav_data:
+  uploader_files:

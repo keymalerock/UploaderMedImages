@@ -1,0 +1,147 @@
+server:
+  port: 8081
+  shutdown: graceful
+  netty:
+    max-initial-line-length: 65536
+
+spring:
+  application:
+    name: uploader-service
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  threads:
+    virtual:
+      enabled: true
+
+  # R2DBC connection (reactive PostgreSQL)
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:uploader_db}
+    username: ${DB_USERNAME:uploader_app}
+    password: ${DB_PASSWORD:changeme}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 30m
+      max-life-time: 30m
+      validation-query: SELECT 1
+
+  # Flyway schema migrations (JDBC driver)
+  flyway:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:uploader_db}
+    user: ${DB_USERNAME:uploader_app}
+    password: ${DB_PASSWORD:changeme}
+    baseline-on-migrate: false
+    locations: classpath:db/migration
+
+  codec:
+    max-in-memory-size: ${UPLOADER_MAX_IN_MEMORY_SIZE:67108864}
+
+application:
+  security:
+    auth:
+      enabled: ${AUTH_ENABLED:true}
+    jwt:
+      issuer-uri: ${JWT_ISSUER_URI:https://auth.example.com/realms/uploader-downloader}
+    identity:
+      tenant-claim: ${AUTH_TENANT_CLAIM:tenant_id}
+      user-claims: ${AUTH_USER_CLAIMS:preferred_username,email,client_id,azp,sub}
+      tenant-header: ${AUTH_TENANT_HEADER:Tenant-Id}
+      user-header: ${AUTH_USER_HEADER:X-User-ID}
+
+upload:
+  batch:
+    max-concurrency: ${UPLOAD_BATCH_MAX_CONCURRENCY:4}
+  processing:
+    max-concurrency: ${UPLOAD_PROCESSING_MAX_CONCURRENCY:2}
+    recovery-interval-ms: ${UPLOAD_PROCESSING_RECOVERY_INTERVAL_MS:15000}
+    delete-local-after-transfer: ${UPLOAD_DELETE_LOCAL_AFTER_TRANSFER:true}
+
+# Orphan file cleanup (files on disk with no matching DB record)
+cleanup:
+  orphan:
+    enabled: ${CLEANUP_ORPHAN_ENABLED:true}
+    interval-ms: ${CLEANUP_ORPHAN_INTERVAL_MS:3600000}
+    grace-period-minutes: ${CLEANUP_ORPHAN_GRACE_PERIOD_MINUTES:30}
+
+# Local filesystem storage for uploaded files
+storage:
+  local:
+    base-path: ${STORAGE_BASE_PATH:/var/uploader-downloader/uploads}
+    max-file-size: 5368709120
+    min-free-space-bytes: ${STORAGE_MIN_FREE_SPACE_BYTES:1073741824}
+
+# PACS Configuration
+pacs:
+  # Storage type: s3, wado-rs, wado-uri, dimse
+  storage-type: ${PACS_STORAGE_TYPE:s3}
+  
+  # S3-compatible object storage (AWS S3, MinIO, etc.)
+  s3:
+    endpoint: ${PACS_S3_ENDPOINT:}  # Leave empty for AWS S3 (uses regional endpoint)
+    region: ${PACS_S3_REGION:us-east-1}
+    access-key: ${PACS_S3_ACCESS_KEY:}  # Empty when not using S3
+    secret-key: ${PACS_S3_SECRET_KEY:}  # Empty when not using S3
+    bucket: ${PACS_S3_BUCKET:uploader-pacs}
+    path-style-access: ${PACS_S3_PATH_STYLE:false}  # false for AWS S3, true for MinIO
+  
+  # WADO-RS (RESTful) configuration
+  wado-rs:
+    base-url: ${PACS_WADO_RS_BASE_URL:http://localhost:8032/dcm4chee-arc/aets/DCM4CHEE/rs}
+    auth-token: ${PACS_WADO_RS_AUTH_TOKEN:}
+    timeout-ms: ${PACS_WADO_RS_TIMEOUT_MS:120000}
+    connection-pool-size: ${PACS_WADO_RS_POOL_SIZE:10}
+  
+  # WADO-URI (URI-based) configuration  
+  wado-uri:
+    base-url: ${PACS_WADO_URI_BASE_URL:http://localhost:8032/dcm4chee-arc/aets/DCM4CHEE/wado}
+    auth-token: ${PACS_WADO_URI_AUTH_TOKEN:}
+    timeout-ms: ${PACS_WADO_URI_TIMEOUT_MS:120000}
+    connection-pool-size: ${PACS_WADO_URI_POOL_SIZE:10}
+  
+  # DIMSE (DICOM) configuration
+  dimse:
+    called-ae-title: ${PACS_DIMSE_CALLED_AET:MAIN}
+    calling-ae-title: ${PACS_DIMSE_CALLING_AET:UPLOADER}
+    host: ${PACS_DIMSE_HOST:localhost}
+    port: ${PACS_DIMSE_PORT:11112}
+    timeout-ms: ${PACS_DIMSE_TIMEOUT_MS:60000}
+    max-pdu-length: ${PACS_DIMSE_MAX_PDU_LENGTH:16352}
+    association-idle-timeout-ms: ${PACS_DIMSE_ASSOC_IDLE_TIMEOUT_MS:30000}
+  
+  # Common transfer settings
+  transfer:
+    max-retries: ${PACS_TRANSFER_MAX_RETRIES:2}
+    retry-delay-ms: ${PACS_TRANSFER_RETRY_DELAY_MS:1000}
+
+# Antivirus scanner (ClamAV via clamd protocol)
+antivirus:
+  enabled: ${AV_ENABLED:false}
+  clamav:
+    host: ${CLAMAV_HOST:localhost}
+    port: ${CLAMAV_PORT:3310}
+    timeout-ms: 120000
+
+# Spring Boot Actuator endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      show-details: ${HEALTH_SHOW_DETAILS:when_authorized}
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState, r2dbc, diskSpace
+        liveness:
+          include: livenessState
+
+logging:
+  level:
+    com.medical.uploader: INFO
+    org.springframework.r2dbc: INFO
+    io.r2dbc.postgresql: INFO

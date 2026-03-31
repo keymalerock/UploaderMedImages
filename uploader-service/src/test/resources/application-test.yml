@@ -1,0 +1,34 @@
+spring:
+  r2dbc:
+    url: r2dbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  flyway:
+    enabled: false
+
+storage:
+  local:
+    base-path: /tmp/test-uploads
+    max-file-size: 5368709120
+
+pacs:
+  s3:
+    endpoint: http://localhost:9000
+    region: us-east-1
+    access-key: test-key
+    secret-key: test-secret
+    bucket: test-bucket
+    path-style-access: true
+  transfer:
+    max-retries: 2
+
+antivirus:
+  enabled: false
+  clamav:
+    host: localhost
+    port: 3310
+    timeout-ms: 5000
+
+logging:
+  level:
+    com.medical.uploader: DEBUG
