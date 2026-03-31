@@ -1,0 +1,100 @@
+spring:
+  application:
+    name: downloader-service
+
+  threads:
+    virtual:
+      enabled: true
+  
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:uploader_db}
+    username: ${DB_USERNAME:uploader_app}
+    password: ${DB_PASSWORD:changeme}
+    pool:
+      initial-size: 5
+      max-size: 20
+      max-idle-time: 10m
+      max-life-time: 30m
+      validation-query: SELECT 1
+
+  codec:
+    max-in-memory-size: ${DOWNLOADER_MAX_IN_MEMORY_SIZE:10485760}
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: ${DOWNLOADER_SERVICE_PORT:8082}
+  shutdown: graceful
+
+pacs:
+  storage-type: ${PACS_STORAGE_TYPE:s3}
+  s3:
+    endpoint: ${PACS_S3_ENDPOINT:http://localhost:9000}
+    region: ${PACS_S3_REGION:us-east-1}
+    access-key: ${PACS_S3_ACCESS_KEY:minioadmin}
+    secret-key: ${PACS_S3_SECRET_KEY:minioadmin}
+    bucket: ${PACS_S3_BUCKET:medical-files}
+    path-style-access: ${PACS_S3_PATH_STYLE:true}
+    http:
+      max-concurrency: ${PACS_S3_HTTP_MAX_CONCURRENCY:50}
+      connection-timeout-seconds: ${PACS_S3_HTTP_CONN_TIMEOUT:5}
+      read-timeout-seconds: ${PACS_S3_HTTP_READ_TIMEOUT:60}
+      max-idle-seconds: ${PACS_S3_HTTP_MAX_IDLE:30}
+      connection-max-life-seconds: ${PACS_S3_HTTP_MAX_LIFE:300}
+  dicomweb:
+    base-url: ${PACS_DICOMWEB_BASE_URL:http://localhost:8032/dcm4chee-arc/aets/DCM4CHEE/rs}
+    retrieval-protocol: ${PACS_RETRIEVAL_PROTOCOL:WADO_RS}
+    wado-uri-base-url: ${PACS_WADO_URI_BASE_URL:http://localhost:8032/dcm4chee-arc/aets/DCM4CHEE/wado}
+    connection-timeout-seconds: ${PACS_CONNECTION_TIMEOUT:5}
+    response-timeout-seconds: ${PACS_RESPONSE_TIMEOUT:30}
+    max-in-memory-size: ${PACS_MAX_IN_MEMORY_SIZE:67108864}
+    max-instances-per-study: ${PACS_MAX_INSTANCES_PER_STUDY:2000}
+    retrieval-concurrency: ${PACS_RETRIEVAL_CONCURRENCY:8}
+    zip-compression: ${PACS_ZIP_COMPRESSION:STORED}
+    local-ae-title: ${PACS_LOCAL_AE_TITLE:DOWNLOADER_SCU}
+    remote-ae-title: ${PACS_REMOTE_AE_TITLE:DCM4CHEE}
+    remote-host: ${PACS_REMOTE_HOST:localhost}
+    remote-port: ${PACS_REMOTE_PORT:11112}
+    max-associations: ${PACS_MAX_ASSOCIATIONS:4}
+
+management:
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+    propagation:
+      type: b3
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState, r2dbc
+        liveness:
+          include: livenessState
+
+application:
+  security:
+    auth:
+      enabled: ${AUTH_ENABLED:true}
+    jwt:
+      issuer-uri: ${JWT_ISSUER_URI:https://auth.example.com/realms/uploader-downloader}
+    identity:
+      tenant-claim: ${AUTH_TENANT_CLAIM:tenant_id}
+      user-claims: ${AUTH_USER_CLAIMS:preferred_username,email,client_id,azp,sub}
+      tenant-header: ${AUTH_TENANT_HEADER:Tenant-Id}
+      user-header: ${AUTH_USER_HEADER:X-User-ID}
+
+logging:
+  level:
+    com.medical.downloader: DEBUG
+    org.springframework.r2dbc: INFO
+    io.r2dbc.postgresql: WARN
+    org.springframework.web: INFO
+    reactor.netty: INFO

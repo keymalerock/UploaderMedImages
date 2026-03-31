@@ -1,0 +1,85 @@
+spring:
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    pool:
+      initial-size: 10
+      max-size: 50
+      max-idle-time: 10m
+      max-life-time: 30m
+      validation-query: SELECT 1
+
+  codec:
+    max-in-memory-size: ${DOWNLOADER_MAX_IN_MEMORY_SIZE:10485760}
+
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  shutdown: graceful
+
+application:
+  security:
+    auth:
+      enabled: ${AUTH_ENABLED:true}
+    jwt:
+      issuer-uri: ${JWT_ISSUER_URI}
+    identity:
+      tenant-claim: ${AUTH_TENANT_CLAIM:tenant_id}
+      user-claims: ${AUTH_USER_CLAIMS:preferred_username,email,client_id,azp,sub}
+
+pacs:
+  storage-type: ${PACS_STORAGE_TYPE:s3}
+  circuit-breaker:
+    enabled: ${PACS_CIRCUIT_BREAKER_ENABLED:true}
+  s3:
+    endpoint: ${PACS_S3_ENDPOINT}
+    region: ${PACS_S3_REGION}
+    access-key: ${PACS_S3_ACCESS_KEY}
+    secret-key: ${PACS_S3_SECRET_KEY}
+    bucket: ${PACS_S3_BUCKET}
+    path-style-access: ${PACS_S3_PATH_STYLE:false}
+    http:
+      max-concurrency: ${PACS_S3_HTTP_MAX_CONCURRENCY:100}
+      connection-timeout-seconds: ${PACS_S3_HTTP_CONN_TIMEOUT:5}
+      read-timeout-seconds: ${PACS_S3_HTTP_READ_TIMEOUT:120}
+      max-idle-seconds: ${PACS_S3_HTTP_MAX_IDLE:30}
+      connection-max-life-seconds: ${PACS_S3_HTTP_MAX_LIFE:300}
+  dicomweb:
+    base-url: ${PACS_DICOMWEB_BASE_URL}
+    retrieval-protocol: ${PACS_RETRIEVAL_PROTOCOL:WADO_RS}
+    wado-uri-base-url: ${PACS_WADO_URI_BASE_URL:}
+    connection-timeout-seconds: ${PACS_CONNECTION_TIMEOUT:5}
+    response-timeout-seconds: ${PACS_RESPONSE_TIMEOUT:30}
+    max-in-memory-size: ${PACS_MAX_IN_MEMORY_SIZE:67108864}
+    max-instances-per-study: ${PACS_MAX_INSTANCES_PER_STUDY:2000}
+    retrieval-concurrency: ${PACS_RETRIEVAL_CONCURRENCY:4}
+    zip-compression: ${PACS_ZIP_COMPRESSION:STORED}
+    local-ae-title: ${PACS_LOCAL_AE_TITLE:DOWNLOADER_SCU}
+    remote-ae-title: ${PACS_REMOTE_AE_TITLE:DCM4CHEE}
+    remote-host: ${PACS_REMOTE_HOST:localhost}
+    remote-port: ${PACS_REMOTE_PORT:11112}
+    max-associations: ${PACS_MAX_ASSOCIATIONS:4}
+
+management:
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.1}
+    propagation:
+      type: b3
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+
+logging:
+  level:
+    com.medical.downloader: INFO
+    org.springframework.r2dbc: WARN
+    io.r2dbc.postgresql: WARN
